@@ -49,7 +49,11 @@ func GetFdcRewards(db *gorm.DB, re *fsp.RewardEpoch, submit2 []payload.Message, 
 			continue
 		}
 
-		hash := consensusHashByRound[round]
+		hash, ok := consensusHashByRound[round]
+		if !ok {
+			logger.Warn("no successful finalization for round %d, no consensus bitVote", round)
+			continue
+		}
 		consensusSigs, ok := roundSigs[hash]
 		if !ok {
 			logger.Warn("no signatures for finalized hash %s in round %d", hash, round)
