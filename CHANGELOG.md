@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Support the upgraded Relay on Flare from reward epoch 441, the same way as on Songbird from reward epoch 437.
+- Account for the fees of the Flare Confidential Compute contracts on Flare from reward epoch 457, the same way as on
+  Songbird.
 
 ## [1.3.0] - 2026-10-02
 
