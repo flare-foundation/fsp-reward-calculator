@@ -64,6 +64,9 @@ test:
   stage: test
   image: golang:${GOLANG_VERSION}
   needs: [ build ]
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git-lfs
+    - git lfs pull
   script:
     - go test ./... -v -coverprofile=coverage.out
     - go tool cover -func=coverage.out
