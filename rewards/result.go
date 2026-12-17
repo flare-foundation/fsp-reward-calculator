@@ -51,7 +51,7 @@ func buildResults(epoch ty2.RewardEpochId, finalClaims []ty.RewardClaim) EpochRe
 	for i := range finalClaims {
 		claim := finalClaims[i]
 
-		proof, err := merkleTree.GetProofFromHash(hashes[i])
+		proof, err := merkleTree.ProofFromHash(hashes[i])
 		if err != nil {
 			logger.Fatal("Error calculating proof: %s", err)
 		}

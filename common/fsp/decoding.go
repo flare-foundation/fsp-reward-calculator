@@ -11,6 +11,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/flare-foundation/go-flare-common/pkg/merkle"
+	"github.com/flare-foundation/go-flare-common/pkg/payload"
 	"github.com/flare-foundation/go-flare-common/pkg/policy"
 	"github.com/pkg/errors"
 )
@@ -25,15 +26,27 @@ const (
 // secp256k1HalfN is the largest s Relay v2 accepts (EIP-2 low-s).
 var secp256k1HalfN = new(big.Int).Rsh(crypto.S256().Params().N, 1)
 
-// DecodeSignatureType0 decodes a type 0 signature message. Type 0 signatures are deprecated, so we decode but
-// skip the additional Merkle root payload.
-func DecodeSignatureType0(bytes []byte) (*RawSignature, error) {
-	if len(bytes) < 1+protocolMerkleRootBytes+signatureBytes {
-		return nil, errors.Errorf("Type 0 signature message too short: %s", bytes)
+// DecodeSignature decodes the payload of a submitSignatures message. The first byte is the signature type.
+func DecodeSignature(msg payload.Message) (*RawSignature, error) {
+	if len(msg.Payload) == 0 {
+		return nil, errors.New("empty signature message")
 	}
+	switch msg.Payload[0] {
+	case 0:
+		return decodeSignatureType0(msg)
+	case 1:
+		return decodeSignatureType1(msg.Payload)
+	default:
+		return nil, errors.Errorf("unknown signature type: %d", msg.Payload[0])
+	}
+}
 
-	if bytes[0] != 0 {
-		logger.Fatal("invalid signature type: %d, expected 0", bytes[0])
+// decodeSignatureType0 decodes a type 0 signature message. Type 0 signatures are deprecated. The Merkle root
+// they carry is checked against the enclosing message as the TS implementation does, and is otherwise unused.
+func decodeSignatureType0(msg payload.Message) (*RawSignature, error) {
+	bytes := msg.Payload
+	if len(bytes) < 1+protocolMerkleRootBytes+signatureBytes {
+		return nil, errors.Errorf("type 0 signature message too short: %d bytes", len(bytes))
 	}
 	p := 1
 	encodedMerkleRoot := bytes[p : p+protocolMerkleRootBytes]
@@ -41,9 +54,16 @@ func DecodeSignatureType0(bytes []byte) (*RawSignature, error) {
 	signature := bytes[p : p+signatureBytes]
 	p += signatureBytes
 
-	_, err := DecodeProtocolMerkleRoot(encodedMerkleRoot)
+	merkleRoot, err := DecodeProtocolMerkleRoot(encodedMerkleRoot)
 	if err != nil {
 		return nil, errors.Wrap(err, "error decoding protocol merkle merkleRoot")
+	}
+	if uint8(merkleRoot.ProtocolId) != msg.ProtocolID || merkleRoot.Round != ty.RoundId(msg.VotingRound) {
+		return nil, errors.Errorf("signed protocol %d and round %d do not match message protocol %d and round %d",
+			uint8(merkleRoot.ProtocolId), merkleRoot.Round, msg.ProtocolID, msg.VotingRound)
+	}
+	if random := encodedMerkleRoot[5]; random > 1 {
+		return nil, errors.Errorf("invalid random quality score: %d", random)
 	}
 
 	return &RawSignature{
@@ -52,13 +72,9 @@ func DecodeSignatureType0(bytes []byte) (*RawSignature, error) {
 	}, nil
 }
 
-func DecodeSignatureType1(bytes []byte) (*RawSignature, error) {
+func decodeSignatureType1(bytes []byte) (*RawSignature, error) {
 	if len(bytes) < 1+signatureBytes {
-		return nil, errors.Errorf("Type 1 signature message too short: %s", bytes)
-	}
-
-	if bytes[0] != 1 {
-		return nil, errors.Errorf("invalid signature type: %d, expected 1", bytes[0])
+		return nil, errors.Errorf("type 1 signature message too short: %d bytes", len(bytes))
 	}
 	p := 1
 	signature := bytes[p : p+signatureBytes]
