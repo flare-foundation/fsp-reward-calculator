@@ -99,7 +99,10 @@ func GetRewardEpoch(epoch ty.RewardEpochId, db *gorm.DB) (RewardEpoch, error) {
 	feeds := getOrderedFeeds(rewardOffers, params.Fip16Active(epoch))
 	orderedVoters := getOrderedVoters(policyEvent)
 
-	policy := policy.NewSigningPolicy(policyEvent, nil)
+	policy, err := policy.NewSigningPolicy(policyEvent, nil)
+	if err != nil {
+		return RewardEpoch{}, errors.Errorf("error creating signing policy: %s", err)
+	}
 
 	signingPolicyWindow := params.Net.Epoch.NewSigningPolicyInitializationStartSeconds
 

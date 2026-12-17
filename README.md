@@ -20,7 +20,7 @@ Reward calculator for Flare Systems Protocols. Produces a reward Merkle root has
 
 ## Prerequisites
 
-- Go 1.25.5
+- Go 1.27.5
 - Access to a [FSP C-Chain indexer](https://github.com/flare-foundation/flare-system-c-chain-indexer) instance.
 
 **Note:** Reward calculation performance is primarily bounded by network I/O when retrieving data from the indexer. For
