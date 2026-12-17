@@ -17,8 +17,7 @@ var coston = Network{
 		Relay:                   common.HexToAddress("0x051f214D346Cfd97B107BECb87E2B35D1b4287E9"),
 		OldRelay:                common.HexToAddress("0x92a6E1127262106611e1e129BB64B6D8654273F7"),
 		// Coston runs the upgraded contracts (calculator upgrade active since reward epoch 5824).
-		// The previous deployment is kept as Old* only because the epoch-4253 test fixture
-		// (TestCalculateResults) replays voter registrations emitted by the old contracts.
+		// The previous deployment is kept as Old* so that earlier reward epochs can still be calculated.
 		FlareSystemsCalculator:     common.HexToAddress("0x93FC4822406b1be653540B51e98030BfCA0775d5"),
 		OldFlareSystemsCalculator:  common.HexToAddress("0x43CBAB9C953F54533aadAf7ffCD13c30ec05Edc9"),
 		VoterRegistry:              common.HexToAddress("0x42F4526BFC6f892DB515a832a52eFc9edFADf6c0"),
