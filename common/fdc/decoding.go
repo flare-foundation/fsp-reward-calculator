@@ -11,9 +11,15 @@ import (
 	"github.com/pkg/errors"
 )
 
+// ExtractBitVotes returns the bitvote of each submit address by round. As in the TS implementation, the last
+// transaction with a message for the round counts, and the bitvote is the first FDC message in it.
 func ExtractBitVotes(messages []payload.Message) map[ty.RoundId]map[ty.VoterSubmit]*big.Int {
 	var bitVotesByRound = map[ty.RoundId]map[ty.VoterSubmit]*big.Int{}
-	for _, msg := range messages {
+	var first payload.Message // first FDC message of the current transaction
+	for i, msg := range messages {
+		if i == 0 || msg.BlockNumber != first.BlockNumber || msg.TransactionIndex != first.TransactionIndex {
+			first = msg
+		}
 		if msg.ProtocolID != ProtocolId {
 			logger.Fatal("message protocol %d does not match expected protocol %d - likely an issue with submission retrieval")
 		}
@@ -35,13 +41,13 @@ func ExtractBitVotes(messages []payload.Message) map[ty.RoundId]map[ty.VoterSubm
 			bitVotesByRound[round] = map[ty.VoterSubmit]*big.Int{}
 		}
 
-		from := ty.VoterSubmit(msg.From)
-		bitVote, err := DecodeBitVote(msg.Payload)
+		bitVote, err := DecodeBitVote(first.Payload)
 		if err != nil {
-			logger.Debug("error parsing bitVote from %s, skipping: %s", msg.From.String(), err)
-			continue
+			// The TS implementation reads a bitvote without the two length bytes as confirming nothing.
+			logger.Debug("error parsing bitVote from %s, using an empty one: %s", msg.From.String(), err)
+			bitVote = new(big.Int)
 		}
-		bitVotesByRound[round][from] = bitVote
+		bitVotesByRound[round][ty.VoterSubmit(msg.From)] = bitVote
 	}
 
 	return bitVotesByRound
@@ -78,22 +84,10 @@ func ExtractFdcSignatures(messages []payload.Message) map[ty.RoundId][]*Signatur
 			continue
 		}
 
-		var signature *fsp.RawSignature
-		var err error
-
-		sigType := msg.Payload[0]
-		if sigType == 1 {
-			signature, err = fsp.DecodeSignatureType1(msg.Payload)
-			if err != nil {
-				logger.Debug("error parsing Signature, skipping: %s", err)
-				continue
-			}
-		} else {
-			signature, err = fsp.DecodeSignatureType0(msg.Payload)
-			if err != nil {
-				logger.Debug("error parsing Signature, skipping: %s", err)
-				continue
-			}
+		signature, err := fsp.DecodeSignature(msg)
+		if err != nil {
+			logger.Debug("error parsing Signature, skipping: %s", err)
+			continue
 		}
 
 		if _, ok := signaturesByRound[round]; !ok {

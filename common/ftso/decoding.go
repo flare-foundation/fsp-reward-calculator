@@ -164,21 +164,10 @@ func ExtractSignatures(messages []payload.Message) (map[ty.RoundId][]*SignatureS
 			continue
 		}
 
-		var signature *fsp.RawSignature
-		var err error
-
-		if msg.Payload[0] == 1 {
-			signature, err = fsp.DecodeSignatureType1(msg.Payload)
-			if err != nil {
-				logger.Debug("error parsing Signature, skipping: %signature", err)
-				continue
-			}
-		} else {
-			signature, err = fsp.DecodeSignatureType0(msg.Payload)
-			if err != nil {
-				logger.Debug("error parsing Signature, skipping: %signature", err)
-				continue
-			}
+		signature, err := fsp.DecodeSignature(msg)
+		if err != nil {
+			logger.Debug("error parsing Signature, skipping: %s", err)
+			continue
 		}
 
 		if _, ok := signaturesByRound[round]; !ok {

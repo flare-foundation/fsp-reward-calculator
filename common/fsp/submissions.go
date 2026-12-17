@@ -1,6 +1,7 @@
 package fsp
 
 import (
+	"encoding/binary"
 	"encoding/hex"
 	"fsp-rewards-calculator/common"
 	"fsp-rewards-calculator/common/params"
@@ -13,6 +14,9 @@ import (
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
+
+// protocol ID (1) + voting round ID (4) + payload length (2).
+const messageHeaderBytes = 7
 
 func GetSubmit1(db *gorm.DB, fromRound ty.RoundId, toRound ty.RoundId) (map[uint8][]payload.Message, error) {
 	logger.Info("Fetching submit1 for rounds %d-%d", fromRound, toRound)
@@ -136,21 +140,55 @@ func querySubmissions(db *gorm.DB, fromSec uint64, toSec uint64, signature [4]by
 
 	messagesByProtocol := map[uint8][]payload.Message{}
 	for _, tx := range txns {
-		payloadsByProtocol, err := payload.ExtractPayloads(&tx)
+		messages, err := extractMessages(&tx)
 		if err != nil {
 			logger.Debug("error extracting payloads, skipping submission: %s", err)
 			continue
 		}
 
-		for protocolId, message := range payloadsByProtocol {
-			if _, ok := messagesByProtocol[protocolId]; !ok {
-				messagesByProtocol[protocolId] = []payload.Message{}
-			}
-			messagesByProtocol[protocolId] = append(messagesByProtocol[protocolId], message)
+		for _, message := range messages {
+			messagesByProtocol[message.ProtocolID] = append(messagesByProtocol[message.ProtocolID], message)
 		}
 	}
 
 	return messagesByProtocol, nil
+}
+
+// extractMessages decodes the messages in the calldata of a Submission call, in calldata order. The TS
+// implementation keeps every message when a protocol appears more than once, while
+// payload.ExtractPayloads rejects such a transaction.
+func extractMessages(tx *database.Transaction) ([]payload.Message, error) {
+	data, err := hex.DecodeString(tx.Input)
+	if err != nil {
+		return nil, errors.Wrap(err, "input is not a valid hex string")
+	}
+	if len(data) < 4 {
+		return nil, errors.New("no function selector")
+	}
+	data = data[4:]
+
+	var messages []payload.Message
+	for len(data) > 0 {
+		if len(data) < messageHeaderBytes {
+			return nil, errors.New("message header truncated")
+		}
+		end := messageHeaderBytes + int(binary.BigEndian.Uint16(data[5:7]))
+		if len(data) < end {
+			return nil, errors.New("message payload truncated")
+		}
+		messages = append(messages, payload.Message{
+			From:             common2.HexToAddress(tx.FromAddress),
+			Selector:         tx.FunctionSig,
+			ProtocolID:       data[0],
+			VotingRound:      binary.BigEndian.Uint32(data[1:5]),
+			Timestamp:        tx.Timestamp,
+			BlockNumber:      tx.BlockNumber,
+			TransactionIndex: tx.TransactionIndex,
+			Payload:          data[messageHeaderBytes:end],
+		})
+		data = data[end:]
+	}
+	return messages, nil
 }
 
 // fetchTransactions retrieves transactions from the database that match the given criteria.
@@ -181,7 +219,7 @@ func fetchTransactionsForContracts(
 		Order("block_number ASC").
 		Order("transaction_index ASC").
 		// Optimisation: select only the necessary columns
-		Select("function_sig", "input", "block_number", "from_address", "to_address", "status", "timestamp").
+		Select("function_sig", "input", "block_number", "transaction_index", "from_address", "to_address", "status", "timestamp").
 		Find(&transactions).Error
 	if err != nil {
 		return nil, err
