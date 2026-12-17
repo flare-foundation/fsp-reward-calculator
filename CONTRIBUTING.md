@@ -52,7 +52,7 @@ Run tests with:
 go test ./...
 ```
 
-There is an integration test that requires access to Docker to create a test indexer DB from snapshot.
+The reward calculation tests generate a reward epoch in an in-memory SQLite database, which requires a C compiler.
 
 ### Linting
 

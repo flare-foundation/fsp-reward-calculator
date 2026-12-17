@@ -13,13 +13,6 @@ variables:
   GOPATH: /go
   GOLANG_VERSION: "1.27.5"
   GOLINT_VERSION: "v2.14.0"
-  DOCKER_HOST: "tcp://docker:2375"
-  DOCKER_TLS_CERTDIR: ""
-  DOCKER_DRIVER: overlay2
-
-services:
-  - name: docker:28.5.2-dind
-    command: [ "--tls=false" ]
 
 cache:
   key: ${CI_COMMIT_REF_SLUG}
@@ -64,9 +57,6 @@ test:
   stage: test
   image: golang:${GOLANG_VERSION}
   needs: [ build ]
-  before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git-lfs
-    - git lfs pull
   script:
     - go test ./... -v -coverprofile=coverage.out
     - go tool cover -func=coverage.out
